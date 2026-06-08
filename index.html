@@ -1,0 +1,1566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jenkins Declarative Pipeline — Deep Dive</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0f1419;
+  --bg-soft:#161b22;
+  --bg-card:#1c2128;
+  --bg-code:#0d1117;
+  --bg-hover:#21262d;
+  --border:#30363d;
+  --border-soft:#21262d;
+  --text:#e6edf3;
+  --text-soft:#9ba8b8;
+  --text-mute:#6e7681;
+  --accent:#7c8bff;
+  --accent-2:#a78bfa;
+  --accent-glow:rgba(124,139,255,.15);
+  --green:#3fb950;
+  --orange:#f0a04b;
+  --red:#f85149;
+  --blue:#58a6ff;
+  --gradient:linear-gradient(135deg,#7c8bff 0%,#a78bfa 50%,#ec4899 100%);
+  --radius:12px;
+  --radius-sm:8px;
+  --shadow-sm:0 2px 8px rgba(0,0,0,.3);
+}
+@media (prefers-color-scheme: light){
+  :root{
+    --bg:#fafbfc;
+    --bg-soft:#ffffff;
+    --bg-card:#ffffff;
+    --bg-code:#f6f8fa;
+    --bg-hover:#f1f3f5;
+    --border:#d8dee4;
+    --border-soft:#e6ebf0;
+    --text:#1f2328;
+    --text-soft:#57606a;
+    --text-mute:#8c959f;
+    --accent:#5b6cff;
+    --accent-2:#8b5cf6;
+    --accent-glow:rgba(91,108,255,.1);
+    --shadow-sm:0 1px 3px rgba(0,0,0,.06);
+  }
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{
+  font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+  background:var(--bg);
+  color:var(--text);
+  line-height:1.6;
+  font-size:15px;
+  -webkit-font-smoothing:antialiased;
+  -moz-osx-font-smoothing:grayscale;
+  min-height:100vh;
+}
+.app{
+  display:grid;
+  grid-template-columns:280px 1fr;
+  min-height:100vh;
+  max-width:1400px;
+  margin:0 auto;
+}
+.hero{
+  grid-column:1/-1;
+  padding:48px 40px 32px;
+  border-bottom:1px solid var(--border-soft);
+  background:radial-gradient(ellipse at top left,var(--accent-glow),transparent 60%);
+  position:relative;
+  overflow:hidden;
+}
+.hero::before{
+  content:"";
+  position:absolute;
+  top:-50%;
+  right:-10%;
+  width:500px;
+  height:500px;
+  background:radial-gradient(circle,var(--accent-glow),transparent 70%);
+  pointer-events:none;
+}
+.hero-inner{position:relative;z-index:1;max-width:900px}
+.eyebrow{
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  font-size:12px;
+  font-weight:600;
+  letter-spacing:.08em;
+  text-transform:uppercase;
+  color:var(--accent);
+  margin-bottom:16px;
+  padding:6px 12px;
+  background:var(--accent-glow);
+  border-radius:20px;
+  border:1px solid var(--accent-glow);
+}
+.eyebrow::before{
+  content:"";
+  width:6px;height:6px;
+  border-radius:50%;
+  background:var(--accent);
+  box-shadow:0 0 12px var(--accent);
+}
+.hero h1{
+  font-size:42px;
+  font-weight:800;
+  letter-spacing:-.02em;
+  line-height:1.1;
+  margin-bottom:14px;
+  background:var(--gradient);
+  -webkit-background-clip:text;
+  background-clip:text;
+  -webkit-text-fill-color:transparent;
+}
+.hero p{
+  font-size:17px;
+  color:var(--text-soft);
+  max-width:680px;
+  line-height:1.65;
+}
+.hero-meta{
+  display:flex;
+  flex-wrap:wrap;
+  gap:18px;
+  margin-top:24px;
+  font-size:13px;
+  color:var(--text-mute);
+}
+.hero-meta span{display:inline-flex;align-items:center;gap:6px}
+.hero-meta svg{width:14px;height:14px}
+
+.sidebar{
+  padding:32px 20px;
+  border-right:1px solid var(--border-soft);
+  position:sticky;
+  top:0;
+  height:100vh;
+  overflow-y:auto;
+  background:var(--bg);
+}
+.sidebar-title{
+  font-size:11px;
+  font-weight:700;
+  letter-spacing:.1em;
+  text-transform:uppercase;
+  color:var(--text-mute);
+  margin-bottom:14px;
+  padding-left:14px;
+}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav button{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  width:100%;
+  text-align:left;
+  font-family:inherit;
+  font-size:13.5px;
+  font-weight:500;
+  padding:9px 14px;
+  border-radius:var(--radius-sm);
+  border:none;
+  background:transparent;
+  color:var(--text-soft);
+  cursor:pointer;
+  transition:all .15s;
+  position:relative;
+}
+.nav button:hover{
+  background:var(--bg-hover);
+  color:var(--text);
+}
+.nav button.active{
+  background:var(--accent-glow);
+  color:var(--accent);
+  font-weight:600;
+}
+.nav button.active::before{
+  content:"";
+  position:absolute;
+  left:0;
+  top:50%;
+  transform:translateY(-50%);
+  width:3px;
+  height:18px;
+  background:var(--accent);
+  border-radius:0 3px 3px 0;
+}
+.nav-num{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:22px;
+  height:22px;
+  border-radius:6px;
+  background:var(--bg-hover);
+  font-size:11px;
+  font-weight:700;
+  color:var(--text-mute);
+  flex-shrink:0;
+}
+.nav button.active .nav-num{
+  background:var(--accent);
+  color:white;
+}
+
+.main{padding:40px 48px 80px;max-width:920px}
+.sec{display:none;animation:fadeIn .3s ease}
+.sec.active{display:block}
+@keyframes fadeIn{
+  from{opacity:0;transform:translateY(8px)}
+  to{opacity:1;transform:translateY(0)}
+}
+.sec-header{
+  margin-bottom:28px;
+  padding-bottom:20px;
+  border-bottom:1px solid var(--border-soft);
+}
+.sec-num{
+  font-size:13px;
+  font-weight:600;
+  color:var(--accent);
+  letter-spacing:.05em;
+  text-transform:uppercase;
+  margin-bottom:8px;
+  display:block;
+}
+.sec-title{
+  font-size:28px;
+  font-weight:700;
+  letter-spacing:-.015em;
+  color:var(--text);
+}
+
+.card{
+  background:var(--bg-card);
+  border:1px solid var(--border-soft);
+  border-radius:var(--radius);
+  padding:24px 26px;
+  margin-bottom:20px;
+  box-shadow:var(--shadow-sm);
+  transition:border-color .2s;
+}
+.card:hover{border-color:var(--border)}
+.ctitle{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  font-size:15px;
+  font-weight:600;
+  color:var(--text);
+  margin-bottom:14px;
+  letter-spacing:-.01em;
+}
+.ctitle-icon{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:28px;
+  height:28px;
+  border-radius:8px;
+  background:var(--accent-glow);
+  color:var(--accent);
+}
+.ctitle-icon svg{width:16px;height:16px}
+
+p.d{
+  font-size:14.5px;
+  color:var(--text-soft);
+  line-height:1.75;
+  margin-bottom:12px;
+}
+p.d:last-child{margin-bottom:0}
+
+pre{
+  background:var(--bg-code);
+  border:1px solid var(--border-soft);
+  border-radius:var(--radius-sm);
+  padding:18px 20px;
+  font-family:'JetBrains Mono',Menlo,Monaco,Consolas,monospace;
+  font-size:13px;
+  color:var(--text);
+  overflow-x:auto;
+  line-height:1.7;
+  white-space:pre;
+}
+pre::-webkit-scrollbar{height:8px}
+pre::-webkit-scrollbar-track{background:transparent}
+pre::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px}
+.kw{color:#ff7b72;font-weight:500}
+.str{color:#7ee787}
+.cmt{color:var(--text-mute);font-style:italic}
+.var{color:#ffa657}
+@media (prefers-color-scheme: light){
+  .kw{color:#cf222e}
+  .str{color:#0a6f3c}
+  .var{color:#953800}
+}
+
+code{
+  font-family:'JetBrains Mono',monospace;
+  font-size:.88em;
+  background:var(--bg-code);
+  padding:2px 7px;
+  border-radius:5px;
+  color:var(--accent);
+  border:1px solid var(--border-soft);
+  white-space:nowrap;
+}
+pre code{background:none;padding:0;border:none;color:inherit;white-space:inherit;font-size:inherit}
+
+.g2{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+  gap:12px;
+  margin-bottom:8px;
+}
+.mc{
+  background:var(--bg-code);
+  border-radius:var(--radius-sm);
+  border:1px solid var(--border-soft);
+  padding:14px 16px;
+  transition:all .2s;
+}
+.mc:hover{
+  border-color:var(--accent);
+  transform:translateY(-1px);
+  box-shadow:var(--shadow-sm);
+}
+.mt{
+  font-size:13.5px;
+  font-weight:600;
+  color:var(--text);
+  margin-bottom:6px;
+  letter-spacing:-.005em;
+}
+.md{
+  font-size:13px;
+  color:var(--text-soft);
+  line-height:1.6;
+}
+
+.tip,.warn,.ok{
+  border-left:3px solid;
+  padding:14px 16px 14px 18px;
+  border-radius:0 var(--radius-sm) var(--radius-sm) 0;
+  font-size:14px;
+  margin:14px 0;
+  line-height:1.7;
+  display:flex;
+  gap:12px;
+  align-items:flex-start;
+}
+.tip{border-color:var(--accent);background:linear-gradient(90deg,var(--accent-glow),transparent)}
+.warn{border-color:var(--orange);background:linear-gradient(90deg,rgba(240,160,75,.1),transparent)}
+.ok{border-color:var(--green);background:linear-gradient(90deg,rgba(63,185,80,.1),transparent)}
+.tip-icon{
+  flex-shrink:0;
+  width:20px;height:20px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  font-weight:700;
+  font-size:12px;
+  border-radius:50%;
+  margin-top:1px;
+  color:white;
+}
+.tip .tip-icon{background:var(--accent)}
+.warn .tip-icon{background:var(--orange)}
+.ok .tip-icon{background:var(--green)}
+.tip-body{color:var(--text-soft);flex:1}
+.tip-body code{color:var(--accent)}
+
+.row{
+  display:flex;
+  gap:12px;
+  margin-bottom:10px;
+  align-items:flex-start;
+}
+.row:last-child{margin-bottom:0}
+.dot{
+  width:6px;
+  height:6px;
+  border-radius:50%;
+  background:var(--accent);
+  margin-top:9px;
+  flex-shrink:0;
+  box-shadow:0 0 8px var(--accent);
+}
+.rt{
+  font-size:14px;
+  color:var(--text-soft);
+  line-height:1.7;
+}
+
+.badge{
+  display:inline-flex;
+  align-items:center;
+  font-size:10.5px;
+  font-weight:600;
+  padding:3px 9px;
+  border-radius:20px;
+  letter-spacing:.04em;
+  text-transform:uppercase;
+  margin-left:6px;
+}
+.bt{background:rgba(63,185,80,.15);color:var(--green)}
+.bc{background:rgba(248,81,73,.15);color:var(--red)}
+
+@media (max-width:880px){
+  .app{grid-template-columns:1fr}
+  .sidebar{
+    position:relative;
+    height:auto;
+    padding:20px;
+    border-right:none;
+    border-bottom:1px solid var(--border-soft);
+  }
+  .nav{flex-direction:row;flex-wrap:wrap;gap:6px}
+  .nav button{width:auto;padding:8px 12px;font-size:12.5px}
+  .nav button.active::before{display:none}
+  .nav-num{display:none}
+  .hero{padding:32px 24px 24px}
+  .hero h1{font-size:30px}
+  .hero p{font-size:15px}
+  .main{padding:28px 20px 60px}
+  .sec-title{font-size:22px}
+  .card{padding:18px 20px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="hero">
+    <div class="hero-inner">
+      <div class="eyebrow">CI/CD Guide</div>
+      <h1>Jenkins Declarative Pipeline</h1>
+      <p>A complete, hands-on reference for writing modern Jenkins pipelines — agents, stages, credentials, parallel execution, shared libraries, and everything in between.</p>
+      <div class="hero-meta">
+        <span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v4l3 3M12 22a10 10 0 100-20 10 10 0 000 20z"/></svg>
+          15 topics
+        </span>
+        <span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 18l6-6-6-6M8 6l-6 6 6 6"/></svg>
+          Pipeline as Code
+        </span>
+        <span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 12l2 2 4-4M12 22a10 10 0 100-20 10 10 0 000 20z"/></svg>
+          Production-ready
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <aside class="sidebar">
+    <div class="sidebar-title">Sections</div>
+    <div class="nav" id="nav">
+      <button class="active" onclick="st('s1')"><span class="nav-num">1</span> What &amp; why</button>
+      <button onclick="st('s2')"><span class="nav-num">2</span> Agent</button>
+      <button onclick="st('s3')"><span class="nav-num">3</span> Options</button>
+      <button onclick="st('s4')"><span class="nav-num">4</span> Parameters</button>
+      <button onclick="st('s5')"><span class="nav-num">5</span> Triggers</button>
+      <button onclick="st('s6')"><span class="nav-num">6</span> Tools</button>
+      <button onclick="st('s7')"><span class="nav-num">7</span> Stages &amp; steps</button>
+      <button onclick="st('s8')"><span class="nav-num">8</span> When</button>
+      <button onclick="st('s9')"><span class="nav-num">9</span> Environment</button>
+      <button onclick="st('s10')"><span class="nav-num">10</span> Credentials</button>
+      <button onclick="st('s11')"><span class="nav-num">11</span> Post</button>
+      <button onclick="st('s12')"><span class="nav-num">12</span> Parallel &amp; matrix</button>
+      <button onclick="st('s13')"><span class="nav-num">13</span> Script block</button>
+      <button onclick="st('s14')"><span class="nav-num">14</span> Shared libraries</button>
+      <button onclick="st('s15')"><span class="nav-num">15</span> Input &amp; approval</button>
+    </div>
+  </aside>
+
+  <main class="main">
+
+<div class="sec active" id="s1">
+  <div class="sec-header">
+    <span class="sec-num">Chapter 1</span>
+    <h2 class="sec-title">What &amp; why</h2>
+  </div>
+  <div class="card">
+    <div class="ctitle">
+      <span class="ctitle-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+      </span>
+      What is Jenkins CI/CD?
+    </div>
+    <p class="d">Jenkins is an open-source automation server. Its core job is to watch your source code repository and automatically run a sequence of tasks whenever code changes — compiling, testing, packaging, and deploying. This sequence is called a <em>pipeline</em>.</p>
+    <p class="d">A <strong>Jenkinsfile</strong> is a text file you commit alongside your code that defines the entire pipeline. Jenkins reads it and executes it. This is called "pipeline as code" — your CI/CD process is versioned, reviewable, and reproducible just like application code.</p>
+  </div>
+  <div class="card">
+    <div class="ctitle">Declarative vs scripted</div>
+    <div class="g2">
+      <div class="mc">
+        <div class="mt">Declarative <span class="badge bt">recommended</span></div>
+        <div class="md">Uses a strict DSL with predefined blocks. Jenkins validates the syntax before running. Easier to read, less error-prone, has built-in features like post, when, parameters. Most teams should use this.</div>
+      </div>
+      <div class="mc">
+        <div class="mt">Scripted <span class="badge bc">legacy</span></div>
+        <div class="md">Pure Groovy wrapped in a <code>node { }</code> block. Maximum flexibility but also maximum footgun risk. No built-in validation. Used when declarative can't express something (which is rare).</div>
+      </div>
+    </div>
+    <div class="tip">
+      <span class="tip-icon">i</span>
+      <span class="tip-body">The <code>script { }</code> step inside declarative gives you Groovy when you need it — so you rarely need to go fully scripted.</span>
+    </div>
+  </div>
+  <div class="card">
+    <div class="ctitle">The minimal pipeline — annotated</div>
+<pre><span class="kw">pipeline</span> {            <span class="cmt">// root block — must wrap everything</span>
+    <span class="kw">agent</span> any          <span class="cmt">// run on any available Jenkins executor</span>
+    <span class="kw">stages</span> {           <span class="cmt">// container for all your stages</span>
+        <span class="kw">stage</span>(<span class="str">'Build'</span>) {  <span class="cmt">// one logical step in the pipeline</span>
+            <span class="kw">steps</span> {    <span class="cmt">// the actual commands to run</span>
+                sh <span class="str">'mvn clean package -DskipTests'</span>
+            }
+        }
+        <span class="kw">stage</span>(<span class="str">'Test'</span>) {
+            <span class="kw">steps</span> {
+                sh <span class="str">'mvn test'</span>
+                junit <span class="str">'**/target/surefire-reports/*.xml'</span>
+            }
+        }
+    }
+}</pre>
+    <p class="d" style="margin-top:14px">Only <code>pipeline { }</code>, <code>agent</code>, and at least one <code>stage</code> with <code>steps</code> are required. Everything else is optional decoration.</p>
+  </div>
+  <div class="card">
+    <div class="ctitle">Full pipeline anatomy</div>
+<pre><span class="kw">pipeline</span> {
+    <span class="kw">agent</span>       { ... }   <span class="cmt">// WHERE to run</span>
+    <span class="kw">environment</span> { ... }   <span class="cmt">// env vars available to all stages</span>
+    <span class="kw">options</span>     { ... }   <span class="cmt">// pipeline-level config</span>
+    <span class="kw">parameters</span>  { ... }   <span class="cmt">// user inputs at trigger time</span>
+    <span class="kw">triggers</span>    { ... }   <span class="cmt">// automated scheduling / SCM polling</span>
+    <span class="kw">tools</span>       { ... }   <span class="cmt">// auto-install JDK, Maven etc.</span>
+    <span class="kw">stages</span> {
+        <span class="kw">stage</span>(<span class="str">'...'</span>) {
+            <span class="kw">agent</span>       { ... }  <span class="cmt">// stage-level agent override</span>
+            <span class="kw">environment</span> { ... }  <span class="cmt">// stage-scoped vars</span>
+            <span class="kw">when</span>        { ... }  <span class="cmt">// conditional execution</span>
+            <span class="kw">steps</span>       { ... }  <span class="cmt">// the commands</span>
+            <span class="kw">post</span>        { ... }  <span class="cmt">// cleanup after this stage</span>
+        }
+    }
+    <span class="kw">post</span> { ... }          <span class="cmt">// runs after all stages complete</span>
+}</pre>
+  </div>
+</div>
+
+<div class="sec" id="s2">
+  <div class="sec-header">
+    <span class="sec-num">Chapter 2</span>
+    <h2 class="sec-title">Agent</h2>
+  </div>
+  <div class="card">
+    <div class="ctitle">
+      <span class="ctitle-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+      </span>
+      What is an agent?
+    </div>
+    <p class="d">An agent is the machine (or container) where your pipeline stages actually run. Jenkins has a controller node that schedules work, and one or more agent nodes that do the work. The <code>agent</code> directive tells Jenkins which executor to use.</p>
+    <p class="d">Agents can be physical/virtual machines, Docker containers, Kubernetes pods, or the controller itself. You declare an agent at the top of the pipeline (global default) and can override it per-stage.</p>
+  </div>
+  <div class="card">
+    <div class="ctitle">agent any</div>
+    <p class="d">Runs on the first available executor — any node with free capacity. Simple and sufficient for small setups.</p>
+<pre><span class="kw">agent</span> any</pre>
+  </div>
+  <div class="card">
+    <div class="ctitle">agent none</div>
+    <p class="d">No global agent is allocated. Every stage must explicitly declare its own <code>agent</code>. Use this when different stages need different environments (e.g., build in a Maven container, deploy from a secure node).</p>
+<pre><span class="kw">agent</span> none
+<span class="kw">stages</span> {
+    <span class="kw">stage</span>(<span class="str">'Build'</span>) {
+        <span class="kw">agent</span> { docker <span class="str">'maven:3.9'</span> }
+        <span class="kw">steps</span> { sh <span class="str">'mvn package'</span> }
+    }
+    <span class="kw">stage</span>(<span class="str">'Deploy'</span>) {
+        <span class="kw">agent</span> { label <span class="str">'prod-deployer'</span> }
+        <span class="kw">steps</span> { sh <span class="str">'./deploy.sh'</span> }
+    }
+}</pre>
+  </div>
+  <div class="card">
+    <div class="ctitle">agent label — run on a specific node</div>
+    <p class="d">Labels are tags you assign to Jenkins nodes in <em>Manage Jenkins → Nodes</em>. Use them to route work to nodes with specific capabilities (e.g., Windows, GPU, a production network).</p>
+<pre><span class="kw">agent</span> { label <span class="str">'linux &amp;&amp; docker'</span> }  <span class="cmt">// must have BOTH labels</span>
+<span class="kw">agent</span> { label <span class="str">'linux || windows'</span> } <span class="cmt">// EITHER label</span></pre>
+  </div>
+  <div class="card">
+    <div class="ctitle">agent docker — run inside a container</div>
+    <p class="d">Jenkins pulls the specified Docker image and runs all steps inside that container. The workspace is mounted into the container automatically. This is the cleanest way to ensure reproducible build environments.</p>
+<pre><span class="kw">agent</span> {
+    docker {
+        image <span class="str">'node:20-alpine'</span>
+        args  <span class="str">'-v /tmp:/tmp --network host'</span>  <span class="cmt">// docker run args</span>
+        label <span class="str">'docker-capable'</span>               <span class="cmt">// which node to use</span>
+        registryUrl        <span class="str">'https://my.registry.io'</span>
+        registryCredentialsId <span class="str">'registry-creds'</span>
+    }
+}</pre>
+  </div>
+  <div class="card">
+    <div class="ctitle">agent dockerfile — build your own image</div>
+    <p class="d">Jenkins builds the Dockerfile in the repo root (or a specified path) and runs the pipeline inside the resulting image. Useful when the build environment itself is defined in code.</p>
+<pre><span class="kw">agent</span> {
+    dockerfile {
+        filename <span class="str">'docker/Dockerfile.ci'</span>
+        dir      <span class="str">'docker'</span>
+        label    <span class="str">'docker-capable'</span>
+        additionalBuildArgs <span class="str">'--build-arg VERSION=1.0'</span>
+    }
+}</pre>
+  </div>
+  <div class="card">
+    <div class="ctitle">agent kubernetes — spin up a pod</div>
+    <p class="d">With the Kubernetes plugin, Jenkins creates a pod as the agent and runs stages in containers within that pod. This is the standard approach for Jenkins on Kubernetes (EKS, GKE, AKS).</p>
+<pre><span class="kw">agent</span> {
+    kubernetes {
+        yaml <span class="str">"""
+apiVersion: v1
+kind: Pod
+spec:
+  containers:
+  - name: maven
+    image: maven:3.9
+    command: ['cat']
+    tty: true
+"""</span>
+        defaultContainer <span class="str">'maven'</span>
+    }
+}</pre>
+  </div>
+</div>
+
+<div class="sec" id="s3">
+  <div class="sec-header">
+    <span class="sec-num">Chapter 3</span>
+    <h2 class="sec-title">Options</h2>
+  </div>
+  <div class="card">
+    <div class="ctitle">
+      <span class="ctitle-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v6M12 17v6M4.2 4.2l4.3 4.3M15.5 15.5l4.3 4.3M1 12h6M17 12h6M4.2 19.8l4.3-4.3M15.5 8.5l4.3-4.3"/></svg>
+      </span>
+      What are options?
+    </div>
+    <p class="d">The <code>options</code> directive configures pipeline-level behaviour — timeouts, log rotation, concurrency control, and more. These apply to the whole pipeline unless overridden per-stage.</p>
+  </div>
+  <div class="card">
+    <div class="ctitle">timeout — kill runaway builds</div>
+    <p class="d">If a build takes longer than the specified time, Jenkins aborts it and marks it as failed. Essential for preventing stuck builds from blocking executors.</p>
+<pre><span class="kw">options</span> {
+    timeout(time: <span class="var">30</span>, unit: <span class="str">'MINUTES'</span>)
+    <span class="cmt">// units: SECONDS, MINUTES, HOURS, DAYS</span>
+}
+<span class="cmt">// Per-stage timeout (overrides global):</span>
+<span class="kw">stage</span>(<span class="str">'Slow test'</span>) {
+    <span class="kw">options</span> { timeout(time: <span class="var">10</span>, unit: <span class="str">'MINUTES'</span>) }
+    <span class="kw">steps</span>   { sh <span class="str">'./slow-test.sh'</span> }
+}</pre>
+  </div>
+  <div class="card">
+    <div class="ctitle">retry — automatic failure recovery</div>
+    <p class="d">Retries the entire pipeline (or a stage) N times before marking as failed. Useful for flaky network dependencies or intermittent test failures.</p>
+<pre><span class="kw">options</span> { retry(<span class="var">3</span>) }       <span class="cmt">// retry pipeline up to 3 times</span>
+
+<span class="kw">stage</span>(<span class="str">'Flaky test'</span>) {
+    <span class="kw">options</span> { retry(<span class="var">2</span>) }   <span class="cmt">// retry just this stage</span>
+    <span class="kw">steps</span>   { sh <span class="str">'./test.sh'</span> }
+}</pre>
+  </div>
+  <div class="card">
+    <div class="ctitle">buildDiscarder — control log history</div>
+    <p class="d">Prevents build history from eating all your disk space. You can set a maximum number of builds to keep, or a maximum age in days, or both.</p>
+<pre><span class="kw">options</span> {
+    buildDiscarder(logRotator(
+        numToKeepStr:         <span class="str">'20'</span>,  <span class="cmt">// keep last 20 builds</span>
+        daysToKeepStr:        <span class="str">'30'</span>,  <span class="cmt">// OR older than 30 days</span>
+        artifactNumToKeepStr: <span class="str">'5'</span>,   <span class="cmt">// keep artifacts from last 5</span>
+    ))
+}</pre>
+  </div>
+  <div class="card">
+    <div class="ctitle">disableConcurrentBuilds</div>
+    <p class="d">Prevents two builds of the same pipeline running at the same time. Critical for pipelines that deploy to shared environments — you don't want two deploys racing.</p>
+<pre><span class="kw">options</span> {
+    disableConcurrentBuilds(abortPrevious: <span class="kw">true</span>)
+    <span class="cmt">// abortPrevious: kills the older running build when a new one starts</span>
+    <span class="cmt">// abortPrevious: false  → just queues, waits for running build</span>
+}</pre>
+  </div>
+  <div class="card">
+    <div class="ctitle">Other useful options</div>
+    <div class="g2">
+      <div class="mc"><div class="mt"><code>timestamps()</code></div><div class="md">Prepends a timestamp to every line in the build log. Invaluable for debugging timing issues.</div></div>
+      <div class="mc"><div class="mt"><code>skipStagesAfterUnstable()</code></div><div class="md">If a stage sets the build to UNSTABLE (e.g., failed tests), skip all subsequent stages.</div></div>
+      <div class="mc"><div class="mt"><code>skipDefaultCheckout()</code></div><div class="md">Don't auto-checkout SCM at the start of each stage. You'll call <code>checkout scm</code> manually.</div></div>
+      <div class="mc"><div class="mt"><code>preserveStashes(buildCount: 5)</code></div><div class="md">Keep stashed files from the last N builds (useful for restarting a failed stage).</div></div>
+      <div class="mc"><div class="mt"><code>quietPeriod(30)</code></div><div class="md">Wait 30 seconds after a trigger fires before starting. Batches rapid consecutive commits.</div></div>
+      <div class="mc"><div class="mt"><code>ansiColor('xterm')</code></div><div class="md">Render ANSI colour codes in the console output (requires AnsiColor plugin).</div></div>
+    </div>
+  </div>
+</div>
+
+<div class="sec" id="s4">
+  <div class="sec-header">
+    <span class="sec-num">Chapter 4</span>
+    <h2 class="sec-title">Parameters</h2>
+  </div>
+  <div class="card">
+    <div class="ctitle">
+      <span class="ctitle-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></svg>
+      </span>
+      What are parameters?
+    </div>
+    <p class="d">Parameters let humans supply input values when manually triggering a build. Jenkins renders a form in the UI. Inside the pipeline, values are accessed via <code>params.NAME</code>.</p>
+    <p class="d">Parameters are declared once, then Jenkins auto-generates the input form. On the first run after adding parameters, you may need to trigger <em>Build Now</em> once to register them, after which <em>Build with Parameters</em> appears.</p>
+  </div>
+  <div class="card">
+    <div class="ctitle">All parameter types</div>
+<pre><span class="kw">parameters</span> {
+    string(
+        name:         <span class="str">'DEPLOY_BRANCH'</span>,
+        defaultValue: <span class="str">'main'</span>,
+        description:  <span class="str">'Branch to deploy'</span>
+    )
+    booleanParam(
+        name:         <span class="str">'SKIP_TESTS'</span>,
+        defaultValue: <span class="kw">false</span>,
+        description:  <span class="str">'Skip test stage?'</span>
+    )
+    choice(
+        name:    <span class="str">'TARGET_ENV'</span>,
+        choices: [<span class="str">'dev'</span>, <span class="str">'staging'</span>, <span class="str">'production'</span>],
+        description: <span class="str">'Deployment target'</span>
+    )
+    text(
+        name:         <span class="str">'RELEASE_NOTES'</span>,
+        defaultValue: <span class="str">''</span>,
+        description:  <span class="str">'Multi-line release notes'</span>
+    )
+    password(
+        name:         <span class="str">'DEPLOY_TOKEN'</span>,
+        defaultValue: <span class="str">''</span>,
+        description:  <span class="str">'Masked token (use credentials instead!)'</span>
+    )
+    file(
+        name:        <span class="str">'CONFIG_FILE'</span>,
+        description: <span class="str">'Upload a config file'</span>
+    )
+    run(
+        name:   <span class="str">'UPSTREAM_BUILD'</span>,
+        project: <span class="str">'upstream-job'</span>,
+        description: <span class="str">'Pick a build of upstream-job'</span>
+    )
+}</pre>
+  </div>
+  <div class="card">
+    <div class="ctitle">Using parameters in the pipeline</div>
+<pre><span class="kw">stages</span> {
+    <span class="kw">stage</span>(<span class="str">'Test'</span>) {
+        <span class="kw">when</span> {
+            expression { <span class="kw">return</span> !params.SKIP_TESTS }
+        }
+        <span class="kw">steps</span> { sh <span class="str">'mvn test'</span> }
+    }
+    <span class="kw">stage</span>(<span class="str">'Deploy'</span>) {
+        <span class="kw">environment</span> {
+            ENV = <span class="str">"${params.TARGET_ENV}"</span>
+        }
+        <span class="kw">steps</span> {
+            echo <span class="str">"Deploying branch ${params.DEPLOY_BRANCH} to ${ENV}"</span>
+            sh <span class="str">"./deploy.sh ${ENV}"</span>
+        }
+    }
+}</pre>
+    <div class="warn">
+      <span class="tip-icon">!</span>
+      <span class="tip-body">Never use the <code>password</code> parameter type for real secrets — its value is visible in the build parameters UI. Use the Jenkins Credentials store and inject via <code>withCredentials</code> instead.</span>
+    </div>
+  </div>
+</div>
+
+<div class="sec" id="s5">
+  <div class="sec-header">
+    <span class="sec-num">Chapter 5</span>
+    <h2 class="sec-title">Triggers</h2>
+  </div>
+  <div class="card">
+    <div class="ctitle">
+      <span class="ctitle-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+      </span>
+      What are triggers?
+    </div>
+    <p class="d">Triggers define how a pipeline is automatically started. Without a trigger, pipelines only run when manually clicked or called by another job. Jenkins evaluates the <code>triggers</code> block on each run and registers the schedule or hook.</p>
+  </div>
+  <div class="card">
+    <div class="ctitle">cron — scheduled builds</div>
+    <p class="d">Uses Unix cron syntax: <code>MINUTE HOUR DOM MONTH DOW</code>. The special <code>H</code> symbol picks a deterministic-but-random value per job, spreading load across the cluster.</p>
+<pre><span class="kw">triggers</span> {
+    cron(<span class="str">'H 2 * * *'</span>)        <span class="cmt">// nightly at ~2am (random minute)</span>
+    cron(<span class="str">'H 8 * * 1-5'</span>)      <span class="cmt">// weekdays at ~8am</span>
+    cron(<span class="str">'H/15 * * * *'</span>)     <span class="cmt">// every ~15 minutes</span>
+    cron(<span class="str">'@weekly'</span>)          <span class="cmt">// alias: once a week</span>
+    cron(<span class="str">'@midnight'</span>)        <span class="cmt">// alias: once a day at midnight</span>
+}</pre>
+  </div>
+  <div class="card">
+    <div class="ctitle">pollSCM — poll for changes</div>
+    <p class="d">Jenkins checks the SCM (Git, SVN) on the schedule. If there are new commits since the last build, it triggers a build. Less preferred than webhooks — webhooks are instant and use no polling overhead.</p>
+<pre><span class="kw">triggers</span> {
+    pollSCM(<span class="str">'H/5 * * * *'</span>)   <span class="cmt">// check for commits every ~5 min</span>
+}</pre>
+    <div class="tip">
+      <span class="tip-icon">i</span>
+      <span class="tip-body">For faster feedback, configure Git webhooks to call Jenkins' <code>/git/notifyCommit</code> endpoint instead of polling. Set <code>pollSCM('')</code> (empty schedule) to react only to webhooks.</span>
+    </div>
+  </div>
+  <div class="card">
+    <div class="ctitle">upstream — trigger from another job</div>
+    <p class="d">Run this pipeline automatically when another job finishes with a specified result. Useful for chaining pipelines.</p>
+<pre><span class="kw">triggers</span> {
+    upstream(
+        upstreamProjects: <span class="str">'build-job, test-job'</span>,
+        threshold:        hudson.model.Result.SUCCESS
+        <span class="cmt">// other thresholds: UNSTABLE, FAILURE, ABORTED</span>
+    )
+}</pre>
+  </div>
+  <div class="card">
+    <div class="ctitle">cron syntax quick reference</div>
+    <div class="g2">
+      <div class="mc"><div class="mt"><code>* * * * *</code></div><div class="md">Every minute</div></div>
+      <div class="mc"><div class="mt"><code>0 8 * * 1-5</code></div><div class="md">8:00am Mon–Fri</div></div>
+      <div class="mc"><div class="mt"><code>0 0 1 * *</code></div><div class="md">Midnight on the 1st of each month</div></div>
+      <div class="mc"><div class="mt"><code>H(0-30) * * * *</code></div><div class="md">Random minute in the first half of every hour</div></div>
+      <div class="mc"><div class="mt"><code>H H * * *</code></div><div class="md">Once a day at a random but consistent time</div></div>
+      <div class="mc"><div class="mt"><code>@hourly</code></div><div class="md">Alias for <code>H * * * *</code></div></div>
+    </div>
+  </div>
+</div>
+
+<div class="sec" id="s6">
+  <div class="sec-header">
+    <span class="sec-num">Chapter 6</span>
+    <h2 class="sec-title">Tools</h2>
+  </div>
+  <div class="card">
+    <div class="ctitle">
+      <span class="ctitle-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/></svg>
+      </span>
+      What is the tools directive?
+    </div>
+    <p class="d">The <code>tools</code> directive tells Jenkins to automatically download, install, and add a specific tool to <code>PATH</code> before running your stages. The tool name must match a tool you've configured in <em>Manage Jenkins → Tools</em>.</p>
+    <p class="d">This is the declarative alternative to manually installing tools in a shell step. It keeps your environment reproducible — any agent that runs the job gets exactly the right version.</p>
+  </div>
+  <div class="card">
+    <div class="ctitle">Supported tool types</div>
+<pre><span class="kw">tools</span> {
+    maven   <span class="str">'Maven-3.9.6'</span>    <span class="cmt">// the name you gave it in Global Tools</span>
+    jdk     <span class="str">'JDK-21'</span>
+    gradle  <span class="str">'Gradle-8.5'</span>
+    nodejs  <span class="str">'Node-20'</span>        <span class="cmt">// requires NodeJS plugin</span>
+    ant     <span class="str">'Ant-1.10'</span>
+    git     <span class="str">'Default'</span>
+}</pre>
+    <div class="tip">
+      <span class="tip-icon">i</span>
+      <span class="tip-body">After tools runs, the binaries are on <code>PATH</code>. You can call <code>mvn</code>, <code>node</code>, etc. directly in your <code>sh</code> steps without specifying full paths.</span>
+    </div>
+  </div>
+  <div class="card">
+    <div class="ctitle">tools vs docker agent</div>
+    <div class="g2">
+      <div class="mc"><div class="mt">tools directive</div><div class="md">Installs tools on the node. Works on bare-metal or VM agents. Requires pre-configuring tools in Jenkins. Good for simple setups.</div></div>
+      <div class="mc"><div class="mt">docker agent</div><div class="md">Uses a container with tools pre-baked. No Jenkins tool config needed. Fully portable. Preferred for modern setups.</div></div>
+    </div>
+  </div>
+</div>
+
+<div class="sec" id="s7">
+  <div class="sec-header">
+    <span class="sec-num">Chapter 7</span>
+    <h2 class="sec-title">Stages &amp; steps</h2>
+  </div>
+  <div class="card">
+    <div class="ctitle">
+      <span class="ctitle-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
+      </span>
+      Stages and steps in depth
+    </div>
+    <p class="d">A <code>stage</code> is a logical grouping of work — shown as a column in the Jenkins Stage View / Blue Ocean UI. Each stage has a <code>steps</code> block containing one or more actual commands. Stages run sequentially by default.</p>
+  </div>
+  <div class="card">
+    <div class="ctitle">Core shell steps</div>
+<pre><span class="kw">steps</span> {
+    sh <span class="str">'echo hello'</span>                      <span class="cmt">// Unix shell command</span>
+    bat <span class="str">'echo hello'</span>                     <span class="cmt">// Windows batch command</span>
+    powershell <span class="str">'Write-Host "hello"'</span>       <span class="cmt">// PowerShell</span>
+
+    <span class="cmt">// Capture output into a variable (requires script {})</span>
+    script {
+        def ver = sh(script: <span class="str">'cat VERSION'</span>, returnStdout: <span class="kw">true</span>).trim()
+        echo <span class="str">"Version is: ${ver}"</span>
+        def rc = sh(script: <span class="str">'./check.sh'</span>, returnStatus: <span class="kw">true</span>)
+        <span class="kw">if</span> (rc != <span class="var">0</span>) { error(<span class="str">"check.sh failed"</span>) }
+    }
+}</pre>
+  </div>
+  <div class="card">
+    <div class="ctitle">Source control steps</div>
+<pre><span class="kw">steps</span> {
+    checkout scm  <span class="cmt">// uses the SCM configured on the pipeline job</span>
+
+    <span class="cmt">// Explicit Git checkout with extra options:</span>
+    checkout([
+        $class: <span class="str">'GitSCM'</span>,
+        branches: [[name: <span class="str">'*/main'</span>]],
+        userRemoteConfigs: [[
+            url:           <span class="str">'https://github.com/org/repo.git'</span>,
+            credentialsId: <span class="str">'github-creds'</span>
+        ]],
+        extensions: [[$class: <span class="str">'CloneOption'</span>, shallow: <span class="kw">true</span>, depth: <span class="var">1</span>]]
+    ])
+}</pre>
+  </div>
+  <div class="card">
+    <div class="ctitle">File and artifact steps</div>
+<pre><span class="kw">steps</span> {
+    archiveArtifacts(
+        artifacts:         <span class="str">'target/*.jar, dist/**'</span>,
+        fingerprint:       <span class="kw">true</span>,      <span class="cmt">// track which build produced this</span>
+        allowEmptyArchive: <span class="kw">true</span>       <span class="cmt">// don't fail if no files match</span>
+    )
+    junit(
+        testResults:             <span class="str">'**/target/surefire-reports/*.xml'</span>,
+        allowEmptyResults:       <span class="kw">true</span>,
+        skipPublishingChecks:    <span class="kw">false</span>
+    )
+    publishHTML(target: [
+        allowMissing:          <span class="kw">false</span>,
+        alwaysLinkToLastBuild: <span class="kw">true</span>,
+        keepAll:               <span class="kw">true</span>,
+        reportDir:             <span class="str">'build/reports'</span>,
+        reportFiles:           <span class="str">'index.html'</span>,
+        reportName:            <span class="str">'Coverage Report'</span>
+    ])
+}</pre>
+  </div>
+  <div class="card">
+    <div class="ctitle">Stash / unstash — pass files between stages</div>
+    <p class="d">Stash serialises files and stores them on the controller. Unstash retrieves them. Critical when using <code>agent none</code> since each stage runs on a different node.</p>
+<pre><span class="kw">stage</span>(<span class="str">'Build'</span>) {
+    <span class="kw">agent</span> { docker <span class="str">'maven:3.9'</span> }
+    <span class="kw">steps</span> {
+        sh <span class="str">'mvn package'</span>
+        stash name: <span class="str">'built-jar'</span>, includes: <span class="str">'target/*.jar'</span>
+    }
+}
+<span class="kw">stage</span>(<span class="str">'Deploy'</span>) {
+    <span class="kw">agent</span> { label <span class="str">'prod'</span> }
+    <span class="kw">steps</span> {
+        unstash <span class="str">'built-jar'</span>
+        sh <span class="str">'./deploy.sh target/*.jar'</span>
+    }
+}</pre>
+    <div class="warn">
+      <span class="tip-icon">!</span>
+      <span class="tip-body">Stash copies files through the controller — avoid stashing large binaries (&gt;100 MB). Use an artifact store (S3, Nexus) instead.</span>
+    </div>
+  </div>
+  <div class="card">
+    <div class="ctitle">error, unstable, currentBuild</div>
+<pre><span class="kw">steps</span> {
+    script {
+        <span class="cmt">// Force a failure with a message</span>
+        error(<span class="str">'Deployment config not found!'</span>)
+
+        <span class="cmt">// Mark build as unstable (yellow) without failing</span>
+        unstable(<span class="str">'Test coverage below threshold'</span>)
+
+        <span class="cmt">// Programmatically set build metadata</span>
+        currentBuild.displayName    = <span class="str">"v1.2.3"</span>
+        currentBuild.description    = <span class="str">"Deployed to staging"</span>
+        currentBuild.result         = <span class="str">'UNSTABLE'</span>  <span class="cmt">// or SUCCESS, FAILURE</span>
+    }
+}</pre>
+  </div>
+</div>
+
+<div class="sec" id="s8">
+  <div class="sec-header">
+    <span class="sec-num">Chapter 8</span>
+    <h2 class="sec-title">When</h2>
+  </div>
+  <div class="card">
+    <div class="ctitle">
+      <span class="ctitle-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+      </span>
+      The when directive
+    </div>
+    <p class="d"><code>when</code> controls whether a stage actually executes. Jenkins evaluates the <code>when</code> block before entering the stage. If the condition is false, the stage is skipped (shown as greyed out in the UI) — the pipeline does not fail.</p>
+    <p class="d">By default, <code>when</code> is evaluated after the stage's agent is allocated. Set <code>beforeAgent true</code> inside <code>when</code> to evaluate before allocating an agent (saves resources).</p>
+  </div>
+  <div class="card">
+    <div class="ctitle">Branch and tag conditions</div>
+<pre><span class="kw">when</span> { branch <span class="str">'main'</span> }                  <span class="cmt">// exact match</span>
+<span class="kw">when</span> { branch pattern: <span class="str">'release/*'</span>, comparator: <span class="str">'GLOB'</span> }
+<span class="kw">when</span> { branch pattern: <span class="str">'v\\d+\\..*'</span>,  comparator: <span class="str">'REGEXP'</span> }
+
+<span class="kw">when</span> { tag <span class="str">'v*'</span> }                       <span class="cmt">// run on version tags only</span>
+<span class="kw">when</span> { buildingTag() }                 <span class="cmt">// any tag build</span>
+
+<span class="kw">when</span> { changeRequest() }              <span class="cmt">// PR / merge request build</span>
+<span class="kw">when</span> { changeRequest target: <span class="str">'main'</span> } <span class="cmt">// PR targeting main</span></pre>
+  </div>
+  <div class="card">
+    <div class="ctitle">Environment and expression conditions</div>
+<pre><span class="kw">when</span> { environment name: <span class="str">'DEPLOY_ENV'</span>, value: <span class="str">'production'</span> }
+
+<span class="kw">when</span> {
+    expression {
+        <span class="cmt">// Any Groovy expression — return true to run, false to skip</span>
+        <span class="kw">return</span> params.TARGET_ENV == <span class="str">'prod'</span> &amp;&amp; !params.SKIP_DEPLOY
+    }
+}
+
+<span class="kw">when</span> { equals expected: <span class="var">5</span>, actual: currentBuild.number }</pre>
+  </div>
+  <div class="card">
+    <div class="ctitle">Combining conditions</div>
+<pre><span class="kw">when</span> {
+    allOf {                          <span class="cmt">// ALL must be true</span>
+        branch <span class="str">'main'</span>
+        not { changeRequest() }
+        environment name: <span class="str">'CI'</span>, value: <span class="str">'true'</span>
+    }
+}
+
+<span class="kw">when</span> {
+    anyOf {                          <span class="cmt">// at least ONE must be true</span>
+        branch <span class="str">'main'</span>
+        branch <span class="str">'develop'</span>
+        tag    <span class="str">'v*'</span>
+    }
+}
+
+<span class="kw">when</span> { not { branch <span class="str">'main'</span> } }      <span class="cmt">// negation</span></pre>
+  </div>
+  <div class="card">
+    <div class="ctitle">Other when conditions</div>
+    <div class="g2">
+      <div class="mc"><div class="mt"><code>triggeredBy 'TimerTrigger'</code></div><div class="md">True when the build was started by a cron trigger (not a human or SCM push).</div></div>
+      <div class="mc"><div class="mt"><code>triggeredBy cause: 'UserIdCause', detail: 'admin'</code></div><div class="md">True when triggered by a specific user.</div></div>
+      <div class="mc"><div class="mt"><code>beforeAgent true</code></div><div class="md">Evaluate the condition before allocating the stage's agent. Saves cost when using cloud agents.</div></div>
+      <div class="mc"><div class="mt"><code>beforeInput true</code></div><div class="md">Evaluate before showing the input prompt — skip the gate entirely if condition is false.</div></div>
+    </div>
+  </div>
+</div>
+
+<div class="sec" id="s9">
+  <div class="sec-header">
+    <span class="sec-num">Chapter 9</span>
+    <h2 class="sec-title">Environment</h2>
+  </div>
+  <div class="card">
+    <div class="ctitle">
+      <span class="ctitle-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 17l6-6-6-6M12 19h8"/></svg>
+      </span>
+      Environment variables
+    </div>
+    <p class="d">The <code>environment</code> directive defines environment variables that are automatically exported to all shell steps. Declared at the pipeline level, they're available everywhere; declared inside a stage, they're scoped to that stage only.</p>
+  </div>
+  <div class="card">
+    <div class="ctitle">Declaring environment variables</div>
+<pre><span class="kw">environment</span> {
+    APP_NAME    = <span class="str">'payment-service'</span>
+    APP_VERSION = <span class="str">"1.0.${BUILD_NUMBER}"</span>    <span class="cmt">// dynamic: embeds build number</span>
+    DOCKER_TAG  = <span class="str">"${APP_NAME}:${APP_VERSION}"</span>
+
+    <span class="cmt">// Inject a Jenkins credential:</span>
+    DOCKER_CREDS = credentials(<span class="str">'dockerhub-creds'</span>)
+    <span class="cmt">// Creates: DOCKER_CREDS_USR and DOCKER_CREDS_PSW automatically</span>
+}</pre>
+  </div>
+  <div class="card">
+    <div class="ctitle">Built-in environment variables</div>
+    <div class="g2">
+      <div class="mc"><div class="mt"><code>BUILD_NUMBER</code></div><div class="md">Auto-incrementing integer for each build.</div></div>
+      <div class="mc"><div class="mt"><code>BUILD_ID</code></div><div class="md">Same as BUILD_NUMBER (older alias).</div></div>
+      <div class="mc"><div class="mt"><code>JOB_NAME</code></div><div class="md">Full job path, e.g. <code>team/repo/main</code>.</div></div>
+      <div class="mc"><div class="mt"><code>JOB_BASE_NAME</code></div><div class="md">Just the last segment of JOB_NAME.</div></div>
+      <div class="mc"><div class="mt"><code>BRANCH_NAME</code></div><div class="md">Branch name (multibranch pipelines only).</div></div>
+      <div class="mc"><div class="mt"><code>GIT_COMMIT</code></div><div class="md">Full commit SHA of the current checkout.</div></div>
+      <div class="mc"><div class="mt"><code>GIT_BRANCH</code></div><div class="md">Branch in format <code>origin/main</code>.</div></div>
+      <div class="mc"><div class="mt"><code>WORKSPACE</code></div><div class="md">Absolute path to the build workspace directory.</div></div>
+      <div class="mc"><div class="mt"><code>BUILD_URL</code></div><div class="md">Full URL to this build's Jenkins page.</div></div>
+      <div class="mc"><div class="mt"><code>JENKINS_URL</code></div><div class="md">Base URL of the Jenkins server.</div></div>
+      <div class="mc"><div class="mt"><code>NODE_NAME</code></div><div class="md">Name of the agent running this stage.</div></div>
+      <div class="mc"><div class="mt"><code>CHANGE_ID</code></div><div class="md">PR number (multibranch PR builds only).</div></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="ctitle">Modifying variables at runtime</div>
+<pre><span class="kw">steps</span> {
+    script {
+        <span class="cmt">// Set or update an env var during execution</span>
+        env.CALCULATED_VERSION = sh(
+            script: <span class="str">'git describe --tags --abbrev=0'</span>,
+            returnStdout: <span class="kw">true</span>
+        ).trim()
+        echo <span class="str">"Tag version: ${env.CALCULATED_VERSION}"</span>
+    }
+}</pre>
+    <div class="tip">
+      <span class="tip-icon">i</span>
+      <span class="tip-body">Variables set with <code>env.X = value</code> inside <code>script {}</code> are available to subsequent stages in the same pipeline run.</span>
+    </div>
+  </div>
+</div>
+
+<div class="sec" id="s10">
+  <div class="sec-header">
+    <span class="sec-num">Chapter 10</span>
+    <h2 class="sec-title">Credentials</h2>
+  </div>
+  <div class="card">
+    <div class="ctitle">
+      <span class="ctitle-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+      </span>
+      Credentials in depth
+    </div>
+    <p class="d">Jenkins has a built-in Credentials Store (<em>Manage Jenkins → Credentials</em>) where you securely save secrets. You reference them by ID in the pipeline — Jenkins injects them as environment variables and automatically masks their values in the build log.</p>
+    <p class="d">Never hardcode secrets in the Jenkinsfile. Never pass them as plain string parameters. Always use the Credentials Store.</p>
+  </div>
+  <div class="card">
+    <div class="ctitle">Credential types</div>
+    <div class="g2">
+      <div class="mc"><div class="mt">Username + Password</div><div class="md">Most common. Injected as <code>_USR</code> and <code>_PSW</code> pair. Use for registries, APIs, databases.</div></div>
+      <div class="mc"><div class="mt">Secret text</div><div class="md">A single masked string. API keys, tokens, webhook secrets.</div></div>
+      <div class="mc"><div class="mt">SSH private key</div><div class="md">Private key file + optional passphrase. For SSH deployments and Git over SSH.</div></div>
+      <div class="mc"><div class="mt">Secret file</div><div class="md">A file (kubeconfig, .env, certificates). Mounted as a temp file during the build.</div></div>
+      <div class="mc"><div class="mt">Certificate</div><div class="md">P12/PKCS#12 certificate + password. For HTTPS/TLS clients.</div></div>
+      <div class="mc"><div class="mt">AWS credentials</div><div class="md">Access key + secret key pair (with AWS plugin).</div></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="ctitle">credentials() in environment block</div>
+<pre><span class="kw">environment</span> {
+    <span class="cmt">// Username+password → creates _USR and _PSW vars</span>
+    DOCKER_HUB   = credentials(<span class="str">'dockerhub-login'</span>)
+    <span class="cmt">// DOCKER_HUB_USR = "myuser", DOCKER_HUB_PSW = "mypassword"</span>
+    <span class="cmt">// DOCKER_HUB     = "myuser:mypassword"  (combined)</span>
+
+    <span class="cmt">// Secret text → single variable</span>
+    SONAR_TOKEN  = credentials(<span class="str">'sonarqube-token'</span>)
+
+    <span class="cmt">// SSH key → file path variable</span>
+    DEPLOY_KEY   = credentials(<span class="str">'prod-deploy-ssh-key'</span>)
+}</pre>
+  </div>
+  <div class="card">
+    <div class="ctitle">withCredentials — step-scoped binding</div>
+    <p class="d">Preferred when you need tighter scope — credentials exist only for the duration of the inner block.</p>
+<pre><span class="kw">steps</span> {
+    withCredentials([
+        usernamePassword(
+            credentialsId:    <span class="str">'aws-iam-creds'</span>,
+            usernameVariable: <span class="str">'AWS_ACCESS_KEY_ID'</span>,
+            passwordVariable: <span class="str">'AWS_SECRET_ACCESS_KEY'</span>
+        ),
+        string(credentialsId: <span class="str">'aws-region'</span>,
+               variable:      <span class="str">'AWS_DEFAULT_REGION'</span>),
+        file(credentialsId:   <span class="str">'kubeconfig'</span>,
+             variable:        <span class="str">'KUBECONFIG'</span>),
+        sshUserPrivateKey(
+            credentialsId: <span class="str">'deploy-key'</span>,
+            keyFileVariable: <span class="str">'SSH_KEY_FILE'</span>
+        )
+    ]) {
+        sh <span class="str">'''
+          aws s3 sync dist/ s3://my-bucket/
+          ssh -i $SSH_KEY_FILE deploy@server ./restart.sh
+        '''</span>
+    }
+    <span class="cmt">// Credentials are unset + temp files deleted after this block</span>
+}</pre>
+  </div>
+</div>
+
+<div class="sec" id="s11">
+  <div class="sec-header">
+    <span class="sec-num">Chapter 11</span>
+    <h2 class="sec-title">Post</h2>
+  </div>
+  <div class="card">
+    <div class="ctitle">
+      <span class="ctitle-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+      </span>
+      Post actions in depth
+    </div>
+    <p class="d">The <code>post</code> block runs after a pipeline (or stage) finishes, regardless of outcome. It's the place for cleanup, notifications, publishing results, and conditional actions based on the build result.</p>
+    <p class="d"><code>post</code> can live at the pipeline level (runs after all stages) or inside any stage (runs after just that stage). Multiple conditions can be combined — Jenkins runs all matching ones.</p>
+  </div>
+  <div class="card">
+    <div class="ctitle">All post conditions explained</div>
+    <div class="g2">
+      <div class="mc"><div class="mt"><code>always</code></div><div class="md">Runs no matter what — success, failure, aborted, or unstable. Use for cleanup that must always happen.</div></div>
+      <div class="mc"><div class="mt"><code>success</code></div><div class="md">Only when the build succeeded (green). Use for notifications, promoting artifacts.</div></div>
+      <div class="mc"><div class="mt"><code>failure</code></div><div class="md">Only when the build failed (red). Use for alerting, rolling back.</div></div>
+      <div class="mc"><div class="mt"><code>unstable</code></div><div class="md">When the build is unstable (yellow) — typically test failures that didn't cause a hard failure.</div></div>
+      <div class="mc"><div class="mt"><code>aborted</code></div><div class="md">When a human cancelled the build, or a timeout/input-timeout fired.</div></div>
+      <div class="mc"><div class="mt"><code>changed</code></div><div class="md">When the result is different from the previous build (either direction).</div></div>
+      <div class="mc"><div class="mt"><code>fixed</code></div><div class="md">When a previously failing build now succeeds. Great for "back to green" notifications.</div></div>
+      <div class="mc"><div class="mt"><code>regression</code></div><div class="md">When a previously passing build now fails. Great for "you broke it" notifications.</div></div>
+      <div class="mc"><div class="mt"><code>unsuccessful</code></div><div class="md">Any non-success result: failure, unstable, or aborted.</div></div>
+      <div class="mc"><div class="mt"><code>cleanup</code></div><div class="md">Runs last, after all other post conditions. Guaranteed final cleanup regardless of what happened earlier in post.</div></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="ctitle">Comprehensive post example</div>
+<pre><span class="kw">post</span> {
+    always {
+        <span class="cmt">// Publish test results no matter what</span>
+        junit allowEmptyResults: <span class="kw">true</span>, testResults: <span class="str">'**/test-results/*.xml'</span>
+        archiveArtifacts artifacts: <span class="str">'target/*.jar'</span>, allowEmptyArchive: <span class="kw">true</span>
+    }
+    success {
+        slackSend(
+            channel: <span class="str">'#deployments'</span>,
+            color:   <span class="str">'good'</span>,
+            message: <span class="str">"✓ ${env.JOB_NAME} #${env.BUILD_NUMBER} passed (${env.BUILD_URL})"</span>
+        )
+    }
+    failure {
+        emailext(
+            subject:            <span class="str">"FAILED: ${env.JOB_NAME} #${env.BUILD_NUMBER}"</span>,
+            body:               <span class="str">'Build failed. See console: ${env.BUILD_URL}console'</span>,
+            recipientProviders: [[<span class="str">$class</span>: <span class="str">'CulpritsRecipientProvider'</span>],
+                                 [<span class="str">$class</span>: <span class="str">'DevelopersRecipientProvider'</span>]]
+        )
+    }
+    fixed {
+        slackSend channel: <span class="str">'#deployments'</span>, color: <span class="str">'good'</span>,
+                  message: <span class="str">"Back to green: ${env.JOB_NAME} #${env.BUILD_NUMBER}"</span>
+    }
+    regression {
+        slackSend channel: <span class="str">'#deployments'</span>, color: <span class="str">'danger'</span>,
+                  message: <span class="str">"Regression: ${env.JOB_NAME} #${env.BUILD_NUMBER} — was passing"</span>
+    }
+    cleanup {
+        cleanWs()  <span class="cmt">// delete workspace files — always runs last</span>
+    }
+}</pre>
+  </div>
+</div>
+
+<div class="sec" id="s12">
+  <div class="sec-header">
+    <span class="sec-num">Chapter 12</span>
+    <h2 class="sec-title">Parallel &amp; matrix</h2>
+  </div>
+  <div class="card">
+    <div class="ctitle">
+      <span class="ctitle-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="18"/><rect x="14" y="3" width="7" height="18"/></svg>
+      </span>
+      Parallel stages
+    </div>
+    <p class="d">The <code>parallel</code> block runs multiple branches simultaneously. Each branch is an independent stage that can have its own agent, steps, and post. Jenkins shows them as parallel columns in the Stage View.</p>
+    <p class="d">Use parallel to speed up your pipeline: run unit tests, integration tests, and linting at the same time rather than sequentially.</p>
+  </div>
+  <div class="card">
+    <div class="ctitle">Parallel example</div>
+<pre><span class="kw">stage</span>(<span class="str">'Test'</span>) {
+    <span class="kw">parallel</span> {
+        <span class="kw">stage</span>(<span class="str">'Unit tests'</span>) {
+            <span class="kw">agent</span> { docker <span class="str">'maven:3.9'</span> }
+            <span class="kw">steps</span> { sh <span class="str">'mvn test -Punit'</span> }
+            <span class="kw">post</span> { always { junit <span class="str">'target/surefire-reports/*.xml'</span> } }
+        }
+        <span class="kw">stage</span>(<span class="str">'Integration tests'</span>) {
+            <span class="kw">agent</span> { docker <span class="str">'maven:3.9'</span> }
+            <span class="kw">steps</span> { sh <span class="str">'mvn verify -Pintegration'</span> }
+        }
+        <span class="kw">stage</span>(<span class="str">'Lint'</span>) {
+            <span class="kw">agent</span> { docker <span class="str">'node:20'</span> }
+            <span class="kw">steps</span> { sh <span class="str">'npm run lint'</span> }
+        }
+    }
+    <span class="cmt">// All three run at the same time; this stage finishes when ALL complete</span>
+}</pre>
+    <div class="tip">
+      <span class="tip-icon">i</span>
+      <span class="tip-body">Add <code>failFast true</code> inside the <code>parallel</code> block to abort all other branches immediately if one fails — useful when you want fast feedback.</span>
+    </div>
+  </div>
+  <div class="card">
+    <div class="ctitle">Matrix — multi-dimension test grid</div>
+    <p class="d"><code>matrix</code> is a special form of parallel that generates branches from combinations of axis values. You define axes (dimensions) and Jenkins generates a stage for every combination. Use it for cross-platform or cross-version testing.</p>
+<pre><span class="kw">stage</span>(<span class="str">'Cross-platform tests'</span>) {
+    <span class="kw">matrix</span> {
+        <span class="kw">axes</span> {
+            axis { name <span class="str">'OS'</span>;   values <span class="str">'linux'</span>, <span class="str">'mac'</span>, <span class="str">'windows'</span> }
+            axis { name <span class="str">'JDK'</span>;  values <span class="str">'11'</span>, <span class="str">'17'</span>, <span class="str">'21'</span> }
+        }
+        <span class="cmt">// Generates 9 combinations: linux+11, linux+17, linux+21, mac+11 ...</span>
+
+        excludes {   <span class="cmt">// remove specific combinations you don't need</span>
+            exclude {
+                axis { name <span class="str">'OS'</span>; values <span class="str">'windows'</span> }
+                axis { name <span class="str">'JDK'</span>; values <span class="str">'11'</span> }
+            }
+        }
+        <span class="kw">agent</span> { label <span class="str">"${OS}"</span> }
+        <span class="kw">stages</span> {
+            <span class="kw">stage</span>(<span class="str">'Build and test'</span>) {
+                <span class="kw">tools</span> { jdk <span class="str">"JDK-${JDK}"</span> }
+                <span class="kw">steps</span> { sh <span class="str">'mvn test'</span> }
+            }
+        }
+    }
+}</pre>
+  </div>
+</div>
+
+<div class="sec" id="s13">
+  <div class="sec-header">
+    <span class="sec-num">Chapter 13</span>
+    <h2 class="sec-title">Script block</h2>
+  </div>
+  <div class="card">
+    <div class="ctitle">
+      <span class="ctitle-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+      </span>
+      The script block
+    </div>
+    <p class="d">Declarative pipelines intentionally limit you to the DSL — no arbitrary Groovy. When you need a loop, a conditional that doesn't fit <code>when</code>, a try/catch, or a Groovy API, you use <code>script { }</code>. It's a sanctioned escape hatch.</p>
+    <p class="d">Everything inside <code>script { }</code> is full Groovy. Variables declared inside are local to that script block unless you set them on <code>env</code>.</p>
+  </div>
+  <div class="card">
+    <div class="ctitle">Dynamic logic examples</div>
+<pre><span class="kw">steps</span> {
+    script {
+        <span class="cmt">// Loops</span>
+        def servers = [<span class="str">'web-01'</span>, <span class="str">'web-02'</span>, <span class="str">'web-03'</span>]
+        servers.each { server -&gt;
+            sh <span class="str">"ssh deploy@${server} './restart.sh'"</span>
+        }
+
+        <span class="cmt">// Try/catch for non-fatal errors</span>
+        try {
+            sh <span class="str">'./smoke-test.sh'</span>
+        } catch (err) {
+            unstable(<span class="str">"Smoke test had issues: ${err.message}"</span>)
+        }
+
+        <span class="cmt">// Capture shell output</span>
+        def gitTag = sh(script: <span class="str">'git describe --tags --abbrev=0'</span>,
+                        returnStdout: <span class="kw">true</span>).trim()
+
+        <span class="cmt">// Trigger downstream job and wait for result</span>
+        def result = build(
+            job:        <span class="str">'run-acceptance-tests'</span>,
+            parameters: [string(name: <span class="str">'VERSION'</span>, value: gitTag)],
+            wait:       <span class="kw">true</span>,
+            propagate:  <span class="kw">false</span>   <span class="cmt">// don't fail this build if downstream fails</span>
+        )
+        echo <span class="str">"Downstream result: ${result.result}"</span>
+    }
+}</pre>
+  </div>
+  <div class="card">
+    <div class="ctitle">Best practices</div>
+    <div class="row"><div class="dot"></div><div class="rt">Keep <code>script {}</code> blocks small. If they grow large, extract into a shared library function.</div></div>
+    <div class="row"><div class="dot"></div><div class="rt">Don't use <code>script {}</code> just to do something that a declarative step already handles — e.g., use <code>when</code> for conditions, not Groovy if-statements around stages.</div></div>
+    <div class="row"><div class="dot"></div><div class="rt">Variables set with <code>def</code> inside <code>script {}</code> don't survive to the next stage. Use <code>env.MY_VAR = value</code> to pass values forward.</div></div>
+    <div class="row"><div class="dot"></div><div class="rt">Use <code>@NonCPS</code> annotation for methods that shouldn't be serialised by the CPS (Groovy continuation) engine — primarily for closures with complex Groovy operations.</div></div>
+  </div>
+</div>
+
+<div class="sec" id="s14">
+  <div class="sec-header">
+    <span class="sec-num">Chapter 14</span>
+    <h2 class="sec-title">Shared libraries</h2>
+  </div>
+  <div class="card">
+    <div class="ctitle">
+      <span class="ctitle-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 014 4v14a3 3 0 00-3-3H2zM22 3h-6a4 4 0 00-4 4v14a3 3 0 013-3h7z"/></svg>
+      </span>
+      Shared libraries
+    </div>
+    <p class="d">A Shared Library is a Git repository containing reusable Groovy code that multiple pipelines can import. It's the DRY principle applied to pipelines — instead of duplicating deployment logic across 50 Jenkinsfiles, you write it once in the library.</p>
+  </div>
+  <div class="card">
+    <div class="ctitle">Library structure</div>
+<pre>(root of the shared library repo)
+├── vars/                  <span class="cmt">← global variables / functions callable as steps</span>
+│   ├── deployApp.groovy
+│   ├── runTests.groovy
+│   └── notifySlack.groovy
+├── src/                   <span class="cmt">← Groovy classes (helper code)</span>
+│   └── com/
+│       └── myorg/
+│           └── Docker.groovy
+└── resources/             <span class="cmt">← non-Groovy files (templates, scripts)</span>
+    └── scripts/
+        └── deploy.sh</pre>
+  </div>
+  <div class="card">
+    <div class="ctitle">Writing a vars function</div>
+<pre><span class="cmt">// vars/deployApp.groovy</span>
+def call(String environment, String version) {
+    echo <span class="str">"Deploying v${version} to ${environment}"</span>
+    sh <span class="str">"kubectl set image deployment/app app=myrepo/app:${version} -n ${environment}"</span>
+    sh <span class="str">"kubectl rollout status deployment/app -n ${environment}"</span>
+}
+
+<span class="cmt">// vars/notifySlack.groovy</span>
+def call(String channel, String colour, String msg) {
+    slackSend channel: channel, color: colour, message: msg
+}</pre>
+  </div>
+  <div class="card">
+    <div class="ctitle">Using the library in a Jenkinsfile</div>
+<pre><span class="cmt">// Load from a library configured in Jenkins global settings</span>
+@Library(<span class="str">'my-shared-lib'</span>) _           <span class="cmt">// uses default branch</span>
+@Library(<span class="str">'my-shared-lib@v2.1.0'</span>) _   <span class="cmt">// pin to a tag</span>
+@Library(<span class="str">'my-shared-lib@feature/x'</span>) _ <span class="cmt">// use a branch</span>
+
+<span class="cmt">// Or load dynamically (does not need pre-registration):</span>
+library identifier: <span class="str">'my-lib@main'</span>,
+        retriever: modernSCM([
+            $class:        <span class="str">'GitSCMSource'</span>,
+            remote:        <span class="str">'https://github.com/org/jenkins-shared-lib.git'</span>,
+            credentialsId: <span class="str">'github-creds'</span>
+        ])
+
+<span class="kw">pipeline</span> {
+    <span class="kw">agent</span> any
+    <span class="kw">stages</span> {
+        <span class="kw">stage</span>(<span class="str">'Deploy'</span>) {
+            <span class="kw">steps</span> {
+                deployApp(<span class="str">'staging'</span>, <span class="str">'1.5.2'</span>)   <span class="cmt">// calls vars/deployApp.groovy</span>
+            }
+        }
+    }
+    <span class="kw">post</span> {
+        failure { notifySlack(<span class="str">'#ci'</span>, <span class="str">'danger'</span>, <span class="str">"Deploy failed!"</span>) }
+    }
+}</pre>
+  </div>
+</div>
+
+<div class="sec" id="s15">
+  <div class="sec-header">
+    <span class="sec-num">Chapter 15</span>
+    <h2 class="sec-title">Input &amp; approval</h2>
+  </div>
+  <div class="card">
+    <div class="ctitle">
+      <span class="ctitle-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 11V6a2 2 0 00-4 0v5M14 10V4a2 2 0 00-4 0v6M10 10.5V6a2 2 0 00-4 0v8M18 8a2 2 0 014 0v6a8 8 0 01-8 8h-2a8 8 0 01-8-8v-1.5"/></svg>
+      </span>
+      input — manual approval gate
+    </div>
+    <p class="d">The <code>input</code> step pauses the pipeline and waits for a human to click Proceed or Abort in the Jenkins UI. Jenkins sends an email to notified users. The build stays in a running state (holding the executor) until someone responds.</p>
+    <p class="d">Always wrap <code>input</code> in a <code>timeout</code> to avoid builds hanging forever. And use <code>agent none</code> for the approval stage so you don't hold an executor while waiting for a human.</p>
+  </div>
+  <div class="card">
+    <div class="ctitle">Basic approval gate</div>
+<pre><span class="kw">stage</span>(<span class="str">'Approve production deploy'</span>) {
+    <span class="kw">agent</span> none    <span class="cmt">// don't consume an executor while waiting</span>
+    <span class="kw">steps</span> {
+        timeout(time: <span class="var">24</span>, unit: <span class="str">'HOURS'</span>) {
+            input(
+                message:   <span class="str">'Deploy to production?'</span>,
+                ok:        <span class="str">'Yes, deploy now'</span>,
+                submitter: <span class="str">'ops-team,devops-leads,alice'</span>
+                <span class="cmt">// only these users/groups can approve</span>
+            )
+        }
+    }
+}</pre>
+  </div>
+  <div class="card">
+    <div class="ctitle">input with parameters — gate collects data</div>
+<pre><span class="kw">stage</span>(<span class="str">'Choose deploy target'</span>) {
+    <span class="kw">agent</span> none
+    <span class="kw">steps</span> {
+        script {
+            def approval = input(
+                message: <span class="str">'Select deployment options'</span>,
+                ok:      <span class="str">'Deploy'</span>,
+                parameters: [
+                    choice(
+                        name:    <span class="str">'REGION'</span>,
+                        choices: [<span class="str">'us-east-1'</span>, <span class="str">'eu-west-1'</span>, <span class="str">'ap-southeast-1'</span>]
+                    ),
+                    booleanParam(
+                        name:         <span class="str">'MAINTENANCE_MODE'</span>,
+                        defaultValue: <span class="kw">false</span>,
+                        description:  <span class="str">'Enable maintenance page during deploy?'</span>
+                    )
+                ]
+            )
+            env.DEPLOY_REGION = approval.REGION
+            env.MAINT_MODE    = approval.MAINTENANCE_MODE.toString()
+        }
+    }
+}
+<span class="kw">stage</span>(<span class="str">'Deploy'</span>) {
+    <span class="kw">steps</span> {
+        sh <span class="str">"./deploy.sh ${env.DEPLOY_REGION} --maint=${env.MAINT_MODE}"</span>
+    }
+}</pre>
+  </div>
+  <div class="card">
+    <div class="ctitle">Best practices for approval gates</div>
+    <div class="row"><div class="dot"></div><div class="rt">Always set <code>agent none</code> on the approval stage — you'll waste executors if a human waits 8 hours before approving.</div></div>
+    <div class="row"><div class="dot"></div><div class="rt">Always set a <code>timeout</code> — without it, the build runs forever (or until Jenkins restarts).</div></div>
+    <div class="row"><div class="dot"></div><div class="rt">Use the <code>submitter</code> field to restrict who can approve — never leave production deploys open to all users.</div></div>
+    <div class="row"><div class="dot"></div><div class="rt">For multi-person approval (e.g., two-person integrity), use the <code>submitterParameter</code> to record who approved, then invoke <code>input</code> a second time requiring a different person.</div></div>
+    <div class="row"><div class="dot"></div><div class="rt">Jenkins will email the submitters automatically if the Mailer plugin and user email addresses are configured.</div></div>
+  </div>
+</div>
+
+  </main>
+</div>
+
+<script>
+const ids=['s1','s2','s3','s4','s5','s6','s7','s8','s9','s10','s11','s12','s13','s14','s15'];
+function st(id){
+  ids.forEach(i=>{document.getElementById(i).classList.toggle('active',i===id)});
+  document.querySelectorAll('.nav button').forEach((b,i)=>{b.classList.toggle('active',ids[i]===id)});
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+</script>
+</body>
+</html>
